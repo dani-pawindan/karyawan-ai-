@@ -87,12 +87,74 @@ function render(){
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function toast(msg){const el=$('#toast');el.textContent=msg;el.style.display='block';clearTimeout(window._toastTimer);window._toastTimer=setTimeout(()=>el.style.display='none',2400)}
-$('#sendTask').addEventListener('click',()=>{
-  const text=$('#taskInput').value.trim();if(!text){toast('Tulis instruksi terlebih dahulu.');return}
-  const names={manager:'AI Manager',copywriter:'AI Copywriter',designer:'AI Designer',developer:'AI Developer',marketing:'AI Marketing',finance:'AI Finance',support:'AI Customer Service'};
-  tasks.push({text,assignee:names[$('#assignee').value],time:new Date().toLocaleString('id-ID'),done:false});
-  safeSave();render();$('#taskInput').value='';toast('Tugas disimpan di antrean perangkat.');
+
+$('#sendTask').addEventListener('click', async ()=>{
+  const input=$('#taskInput');
+  const employee=$('#assignee').value;
+  const message=input.value.trim();
+  const button=$('#sendTask');
+
+  if(!message){
+    toast('Tulis instruksi terlebih dahulu.');
+    return;
+  }
+
+  button.disabled=true;
+  button.textContent='AI sedang bekerja...';
+
+  const names={
+    manager:'AI Manager',
+    copywriter:'AI Copywriter',
+    designer:'AI Designer',
+    developer:'AI Developer',
+    marketing:'AI Marketing',
+    finance:'AI Finance',
+    support:'AI Customer Service'
+  };
+
+  const task={
+    text:message,
+    assignee:names[employee]||'AI Manager',
+    time:new Date().toLocaleString('id-ID'),
+    done:false,
+    answer:''
+  };
+
+  tasks.push(task);
+  safeSave();
+  render();
+
+  try{
+    const response=await fetch('/api/chat',{
+      method:'POST',
+      headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({
+        message,
+        employee
+      })
+    });
+
+    const data=await response.json();
+
+    if(!response.ok){
+      throw new Error(data.error||'Gemini gagal.');
+    }
+
+    task.answer=data.answer;
+    task.done=true;
+    input.value='';
+    toast('Jawaban Gemini diterima!');
+  }catch(error){
+    task.answer='Gagal: '+error.message;
+    toast(error.message);
+  }finally{
+    safeSave();
+    render();
+    button.disabled=false;
+    button.textContent='Kirim instruksi';
+  }
 });
+
 document.querySelectorAll('[data-info]').forEach(b=>b.addEventListener('click',()=>toast(b.dataset.info+' — profil dan tools akan dibuat pada tahap integrasi.')));
 render();
 </script>

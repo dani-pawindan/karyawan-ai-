@@ -23,27 +23,30 @@ export default async function handler(req, res) {
   }
 
   const roles = {
-    manager: "AI Manager yang mengatur seluruh karyawan DANI AI COMPANY.",
-    copywriter: "AI Copywriter yang ahli menulis konten dan promosi.",
-    designer: "AI Designer yang ahli konsep desain dan visual.",
-    developer: "AI Developer yang ahli membuat aplikasi dan kode.",
-    marketing: "AI Marketing yang ahli strategi pemasaran.",
-    finance: "AI Finance yang ahli laporan dan analisis keuangan.",
-    support: "AI Customer Service yang melayani pelanggan."
+    manager: "AI Manager DANI AI COMPANY",
+    copywriter: "AI Copywriter",
+    designer: "AI Designer",
+    developer: "AI Developer",
+    marketing: "AI Marketing",
+    finance: "AI Finance",
+    support: "AI Customer Service"
   };
 
   const prompt = `
-Kamu adalah karyawan DANI AI COMPANY.
-
-Jabatan:
-${roles[employee] || roles.manager}
-
-Tugas dari CEO:
+Kamu adalah ${roles[employee] || roles.manager}.
+Kamu bekerja di DANI AI COMPANY.
+Tugas CEO:
 ${message}
 
 Jawab dalam Bahasa Indonesia.
-Berikan hasil kerja yang jelas dan terstruktur.
+Berikan hasil yang jelas dan terstruktur.
 `;
+
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    45000
+  );
 
   try {
     const response = await fetch(
@@ -55,10 +58,11 @@ Berikan hasil kerja yang jelas dan terstruktur.
           "x-goog-api-key": apiKey
         },
         body: JSON.stringify({
-          model: "gemini-4-hydrogen",
+          model: "gemini-3.8-flash",
           input: prompt,
           store: false
-        })
+        }),
+        signal: controller.signal
       }
     );
 
@@ -71,11 +75,17 @@ Berikan hasil kerja yang jelas dan terstruktur.
     }
 
     const answer = (data.steps || [])
-      .filter(step => step.type === "model_output")
-      .flatMap(step => step.content || [])
-      .filter(part => part.type === "text")
-      .map(part => part.text)
+      .filter(s => s.type === "model_output")
+      .flatMap(s => s.content || [])
+      .filter(p => p.type === "text")
+      .map(p => p.text)
       .join("\n");
+
+    if (!answer) {
+      return res.status(502).json({
+        error: "Gemini tidak memberikan jawaban teks."
+      });
+    }
 
     return res.status(200).json({
       ok: true,
@@ -84,8 +94,12 @@ Berikan hasil kerja yang jelas dan terstruktur.
     });
 
   } catch (error) {
-    return res.status(500).json({
-      error: "Gagal menghubungkan ke Gemini"
+    return res.status(504).json({
+      error: error.name === "AbortError"
+        ? "Gemini terlalu lama merespons."
+        : "Koneksi Gemini gagal: " + error.message
     });
+  } finally {
+    clearTimeout(timeout);
   }
 }
